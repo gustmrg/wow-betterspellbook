@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
-BINDING_NAME_BETTERSPELLBOOK_TOGGLE = "Toggle BetterSpellbook"
+_G["BINDING_NAME_CLICK BetterSpellbookToggleButton:LeftButton"] = "Toggle BetterSpellbook"
 
 local DEFAULTS = {
     replaceKey = true,
@@ -41,11 +41,6 @@ ns.RegisterEvent("PLAYER_LOGIN", function()
     ns.Book:Create()
     ns.Keybinding:Apply()
 end)
-
--- Called by the binding declared in Bindings.xml.
-function BetterSpellbook_Toggle()
-    ns.Book:Toggle()
-end
 
 SLASH_BETTERSPELLBOOK1 = "/bsb"
 SlashCmdList.BETTERSPELLBOOK = function()

@@ -1,8 +1,9 @@
 local _, ns = ...
 local Data, SpellItem = ns.Data, ns.SpellItem
 
--- The spellbook window. Built only from plain frames (nothing secure), so it opens, pages and
--- searches freely in combat and cannot spread taint to Blizzard's UI.
+-- The spellbook window. Its spell buttons are secure (click to cast), which makes the whole
+-- window protected in combat: it can only be shown/hidden through secure snippets (toggle button,
+-- close button, Esc), and pages/tabs/search are frozen until combat ends.
 local Book = {}
 ns.Book = Book
 
@@ -19,7 +20,11 @@ local ITEM_WIDTH, ITEM_HEIGHT = COLUMN_STEP - COLUMN_GAP, 60
 
 local frame, content
 local pages = {} -- [1] left, [2] right: { frame, items = {}, headers = {} }
-local state = { tab = "class", spread = 1, query = "", categories = {}, pages = {} }
+local state = { tab = "class", spread = 1, query = "", categories = {}, pages = {}, pending = false }
+
+local function ShowCombatError()
+    UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
+end
 
 local function NumSpreads()
     return math.max(1, math.ceil(#state.pages / 2))
@@ -62,7 +67,7 @@ local function DrawPage(side, entries)
         end
     end
     for i = itemCount + 1, #page.items do
-        page.items[i]:Hide()
+        SpellItem.Clear(page.items[i])
     end
     for i = headerCount + 1, #page.headers do
         page.headers[i]:Hide()
@@ -91,10 +96,17 @@ local function UpdateControls()
     PanelTemplates_SetTab(frame, selectedIndex)
 end
 
+-- Redraws the book. In combat the secure buttons can't change, so it waits for combat to end.
 function Book:Refresh(keepSpread)
     if not frame then
         return
     end
+    if InCombatLockdown() then
+        state.pending = true
+        return
+    end
+    state.pending = false
+
     state.categories = Data.GetCategories()
     local tabExists = false
     for _, category in ipairs(state.categories) do
@@ -116,6 +128,10 @@ function Book:Refresh(keepSpread)
 end
 
 local function ChangeSpread(delta)
+    if InCombatLockdown() then
+        ShowCombatError()
+        return
+    end
     local spread = math.max(1, math.min(NumSpreads(), state.spread + delta))
     if spread ~= state.spread then
         state.spread = spread
@@ -125,6 +141,10 @@ local function ChangeSpread(delta)
 end
 
 local function SelectTab(index)
+    if InCombatLockdown() then
+        ShowCombatError()
+        return
+    end
     local category = state.categories[index]
     if not category then
         return
@@ -172,6 +192,7 @@ local function CreateTabs()
 end
 
 -- Hide Passives and Show All Spell Ranks write the same CVars as Blizzard's spellbook menu.
+-- A change made in combat is applied when combat ends (Refresh defers itself).
 local function AddCVarCheckbox(root, text, cvar)
     local function IsSelected()
         return GetCVarBool(cvar)
@@ -268,13 +289,46 @@ local function CreatePages()
     frame.EmptyText = empty
 end
 
+-- The template's close button hides the frame from insecure code (blocked in combat): replace it
+-- with a secure one in the same spot, raised above the frame's border so it stays visible.
+local function CreateCloseButton()
+    local close = CreateFrame("Button", "BetterSpellbookCloseButton", frame, "UIPanelCloseButtonNoScripts, SecureHandlerClickTemplate")
+    close:SetAllPoints(frame.CloseButton)
+    close:SetFrameLevel(frame:GetFrameLevel() + 520)
+    close:SetAttribute("_onclick", [[ self:GetParent():Hide() ]])
+    frame.CloseButton:Hide()
+end
+
+-- Esc: while the book is shown, it clicks the secure close button. UISpecialFrames can't be used,
+-- because it hides the frame from insecure code. Bindings set in a secure snippet work in combat.
+local function CreateEscapeHandler()
+    local handler = CreateFrame("Frame", nil, frame, "SecureHandlerShowHideTemplate")
+    handler:SetAttribute("_onshow", [[ self:SetBindingClick(true, "ESCAPE", "BetterSpellbookCloseButton") ]])
+    handler:SetAttribute("_onhide", [[ self:ClearBindings() ]])
+end
+
+-- Invisible button the keybindings click; its secure snippet can show/hide the book in combat.
+local function CreateToggleButton()
+    local toggle = CreateFrame("Button", "BetterSpellbookToggleButton", UIParent, "SecureHandlerClickTemplate")
+    toggle:RegisterForClicks("AnyDown")
+    toggle:SetFrameRef("book", frame)
+    toggle:SetAttribute("_onclick", [[
+        local book = self:GetFrameRef("book")
+        if book:IsShown() then
+            book:Hide()
+        else
+            book:Show()
+        end
+    ]])
+end
+
 local function SavePosition()
     local point, _, relativePoint, x, y = frame:GetPoint(1)
     ns.db.position = { point = point, relativePoint = relativePoint, x = x, y = y }
 end
 
 function Book:ApplySettings()
-    if not frame then
+    if not frame or InCombatLockdown() then
         return
     end
     local position = ns.db.position
@@ -296,7 +350,11 @@ function Book:Create()
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStart", function(self)
+        if not InCombatLockdown() then
+            self:StartMoving()
+        end
+    end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SavePosition()
@@ -314,6 +372,9 @@ function Book:Create()
     CreateSearchBox(CreateSettingsDropdown())
     CreatePages()
     CreatePaging()
+    CreateCloseButton()
+    CreateEscapeHandler()
+    CreateToggleButton()
 
     frame:HookScript("OnShow", function()
         PlaySound(SOUNDKIT.IG_SPELLBOOK_OPEN)
@@ -323,15 +384,19 @@ function Book:Create()
         PlaySound(SOUNDKIT.IG_SPELLBOOK_CLOSE)
     end)
 
-    -- Esc closes it. Safe here because the frame is not protected.
-    table.insert(UISpecialFrames, frame:GetName())
     self:ApplySettings()
 end
 
+-- For /bsb. Keybindings go through the secure toggle button instead, which also works in combat.
 function Book:Toggle()
-    if frame then
-        frame:SetShown(not frame:IsShown())
+    if not frame then
+        return
     end
+    if InCombatLockdown() then
+        ShowCombatError()
+        return
+    end
+    frame:SetShown(not frame:IsShown())
 end
 
 local function RefreshIfShown()
@@ -343,3 +408,8 @@ end
 ns.RegisterEvent("SPELLS_CHANGED", RefreshIfShown)
 ns.RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE", RefreshIfShown)
 ns.RegisterEvent("UNIT_PET", RefreshIfShown)
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
+    if state.pending then
+        RefreshIfShown()
+    end
+end)

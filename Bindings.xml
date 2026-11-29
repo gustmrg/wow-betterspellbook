@@ -1,5 +1,3 @@
 <Bindings>
-    <Binding name="BETTERSPELLBOOK_TOGGLE" category="ADDONS">
-        BetterSpellbook_Toggle()
-    </Binding>
+    <Binding name="CLICK BetterSpellbookToggleButton:LeftButton" category="ADDONS"/>
 </Bindings>

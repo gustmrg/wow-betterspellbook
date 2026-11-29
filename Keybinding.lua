@@ -1,7 +1,8 @@
 local _, ns = ...
 
--- Points the keys bound to Blizzard's spellbook at our binding. Override bindings sit on top of
--- the user's saved bindings without changing them, and disappear when the addon is disabled.
+-- Points the keys bound to Blizzard's spellbook at the book's secure toggle button. Override
+-- bindings sit on top of the user's saved bindings without changing them, and disappear when the
+-- addon is disabled.
 local Keybinding = {}
 ns.Keybinding = Keybinding
 
@@ -22,13 +23,13 @@ function Keybinding:Apply()
 
     local keys = ns.db.replaceKey and { GetBindingKey("TOGGLESPELLBOOK") } or {}
     local signature = table.concat(keys, ",")
-    -- SetOverrideBinding fires UPDATE_BINDINGS, which calls Apply again: stop if nothing changed.
+    -- Setting override bindings fires UPDATE_BINDINGS, which calls Apply again: stop if nothing changed.
     if signature == appliedSignature then
         return
     end
     ClearOverrideBindings(owner)
     for _, key in ipairs(keys) do
-        SetOverrideBinding(owner, true, key, "BETTERSPELLBOOK_TOGGLE")
+        SetOverrideBindingClick(owner, true, key, "BetterSpellbookToggleButton", "LeftButton")
     end
     appliedSignature = signature
 end

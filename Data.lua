@@ -21,6 +21,7 @@ local function ReadItem(slot, bank, group)
         slot = slot,
         bank = bank,
         spellID = info.spellID,
+        actionID = info.actionID,
         itemType = info.itemType,
         name = info.name or "",
         subName = subName,

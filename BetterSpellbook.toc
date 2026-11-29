@@ -10,3 +10,4 @@ Data.lua
 SpellItem.lua
 Book.lua
 Keybinding.lua
+Config.lua

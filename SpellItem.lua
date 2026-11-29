@@ -36,9 +36,39 @@ local ART = {
 
 local ACTION_ATTRIBUTES = { "type", "spell", "flyoutDirection", "type2", "macrotext2", "shift-type1" }
 
+local Status = ActionButtonUtil.ActionBarActionStatus
+local STATUS_TOOLTIPS = {
+    [Status.MissingFromAllBars] = TALENT_BUTTON_TOOLTIP_NOT_ON_ACTION_BAR,
+    [Status.OnInactiveBonusBar] = TALENT_BUTTON_TOOLTIP_ON_INACTIVE_BONUSBAR,
+    [Status.OnDisabledActionBar] = TALENT_BUTTON_TOOLTIP_ON_DISABLED_ACTIONBAR,
+}
+
+-- Same rules as SpellSearchUtil.GetActionbarStatusForSpellBookItemInfo. Forever's ActionButtonUtil
+-- only flags the highest rank of a spell as missing.
+local function GetActionBarStatus(item)
+    if not ns.db.highlightUnbound or item.isPassive or item.isUnlearned then
+        return Status.NotMissing
+    end
+    if item.itemType == ItemType.Spell then
+        if C_Spell.IsAutoAttackSpell(item.spellID) or C_Spell.IsRangedAutoAttackSpell(item.spellID) then
+            return Status.NotMissing
+        end
+        return ActionButtonUtil.GetActionBarStatusForSpell(item.actionID, true, false)
+    elseif item.itemType == ItemType.PetAction then
+        return ActionButtonUtil.GetActionBarStatusForPetAction(item.actionID)
+    elseif item.itemType == ItemType.Flyout then
+        return ActionButtonUtil.GetActionBarStatusForFlyout(item.actionID)
+    end
+    return Status.NotMissing
+end
+
 local function OnEnter(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetSpellBookItem(self.item.slot, self.item.bank)
+    local statusText = STATUS_TOOLTIPS[self.actionBarStatus]
+    if statusText then
+        GameTooltip_AddColoredLine(GameTooltip, statusText, LIGHTBLUE_FONT_COLOR)
+    end
     GameTooltip:Show()
     self.IconHighlight:Show()
     self.Backplate:SetAlpha(BACKPLATE_HOVER_ALPHA)
@@ -155,6 +185,39 @@ function SpellItem.Create(parent, width, height)
     highlight:Hide()
     button.IconHighlight = highlight
 
+    local glow = button:CreateTexture(nil, "OVERLAY", nil, 4)
+    glow:SetAtlas("spellbook-item-unassigned-glow")
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("TOPLEFT", iconArea, "TOPLEFT", -4, 3)
+    glow:SetPoint("BOTTOMRIGHT", iconArea, "BOTTOMRIGHT", 3, -3)
+    glow:Hide()
+    local pulse = glow:CreateAnimationGroup()
+    pulse:SetLooping("REPEAT")
+    local fadeIn = pulse:CreateAnimation("Alpha")
+    fadeIn:SetFromAlpha(0.5)
+    fadeIn:SetToAlpha(1)
+    fadeIn:SetDuration(0.5)
+    fadeIn:SetSmoothing("OUT")
+    fadeIn:SetOrder(1)
+    local fadeOut = pulse:CreateAnimation("Alpha")
+    fadeOut:SetFromAlpha(1)
+    fadeOut:SetToAlpha(0.5)
+    fadeOut:SetDuration(0.5)
+    fadeOut:SetSmoothing("IN")
+    fadeOut:SetOrder(2)
+    glow.Pulse = pulse
+    button.ActionBarGlow = glow
+
+    local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+    cooldown:SetAllPoints(icon)
+    button.Cooldown = cooldown
+
+    -- Shown only for pet spells that allow autocast; set up out of combat in SetItem.
+    local autoCast = CreateFrame("Frame", nil, button, "AutoCastOverlayTemplate")
+    autoCast:SetAllPoints(icon)
+    autoCast:Hide()
+    button.AutoCast = autoCast
+
     -- Explicit text widths: on the first draw after a reload the button's size isn't resolved yet,
     -- and text wrapped against an unknown width loses every line after the first.
     local textWidth = width - TEXT_LEFT
@@ -208,6 +271,14 @@ function SpellItem.SetItem(button, item)
         height = height + 2 + button.SubName:GetStringHeight()
     end
     button.TextContainer:SetHeight(math.max(1, height))
+
+    local autoCastAllowed = item.bank == Enum.SpellBookSpellBank.Pet and not item.isUnlearned
+        and C_SpellBook.GetSpellBookItemAutoCast(item.slot, item.bank)
+    button.AutoCast:SetShown(autoCastAllowed or false)
+
+    SpellItem.UpdateCooldown(button)
+    SpellItem.UpdateAutoCast(button)
+    SpellItem.UpdateActionBarStatus(button)
     button:Show()
 end
 
@@ -215,5 +286,44 @@ end
 function SpellItem.Clear(button)
     button.item = nil
     SetActions(button, nil)
+    button.Cooldown:Clear()
+    button.ActionBarGlow.Pulse:Stop()
+    button.ActionBarGlow:Hide()
     button:Hide()
+end
+
+-- The updates below only touch textures and child frames that aren't secure, so they also run in
+-- combat. The duration object API is used because cooldown values can be secret for addon code.
+function SpellItem.UpdateCooldown(button)
+    local item = button.item
+    local duration = item.spellID and not item.isPassive and C_Spell.GetSpellCooldownDuration
+        and C_Spell.GetSpellCooldownDuration(item.spellID)
+    if duration then
+        button.Cooldown:SetCooldownFromDurationObject(duration, true)
+    else
+        button.Cooldown:Clear()
+    end
+end
+
+function SpellItem.UpdateAutoCast(button)
+    if button.AutoCast:IsShown() then
+        local _, enabled = C_SpellBook.GetSpellBookItemAutoCast(button.item.slot, button.item.bank)
+        button.AutoCast:ShowAutoCastEnabled(enabled)
+    end
+end
+
+-- Shows the glow but doesn't start it: Book restarts all glows together so they pulse in sync.
+function SpellItem.UpdateActionBarStatus(button)
+    button.actionBarStatus = GetActionBarStatus(button.item)
+    local missing = button.actionBarStatus == Status.MissingFromAllBars
+    button.ActionBarGlow:SetShown(missing)
+    if not missing then
+        button.ActionBarGlow.Pulse:Stop()
+    end
+end
+
+function SpellItem.RestartGlow(button)
+    if button.ActionBarGlow:IsShown() then
+        button.ActionBarGlow.Pulse:Restart()
+    end
 end

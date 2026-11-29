@@ -5,7 +5,9 @@ _G["BINDING_NAME_CLICK BetterSpellbookToggleButton:LeftButton"] = "Toggle Better
 local DEFAULTS = {
     replaceKey = true,
     scale = 1,
+    highlightUnbound = true,
 }
+ns.DEFAULTS = DEFAULTS
 
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
@@ -43,6 +45,10 @@ ns.RegisterEvent("PLAYER_LOGIN", function()
 end)
 
 SLASH_BETTERSPELLBOOK1 = "/bsb"
-SlashCmdList.BETTERSPELLBOOK = function()
-    ns.Book:Toggle()
+SlashCmdList.BETTERSPELLBOOK = function(message)
+    if message:lower():match("^%s*config") then
+        ns.Config:Open()
+    else
+        ns.Book:Toggle()
+    end
 end

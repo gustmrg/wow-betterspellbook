@@ -30,19 +30,45 @@ local function NumSpreads()
     return math.max(1, math.ceil(#state.pages / 2))
 end
 
+-- Same layout as Blizzard's SpellBookHeaderTemplate (stretched to the page width).
 local function CreateHeader(parent)
     local header = CreateFrame("Frame", nil, parent)
     header:SetSize(PAGE_WIDTH, LAYOUT.headerHeight)
-    local text = header:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    text:SetPoint("LEFT", 0, 4)
+
+    local text = header:CreateFontString(nil, "ARTWORK", "SystemFont_Huge2")
+    text:SetPoint("LEFT", -8, 14)
+    text:SetPoint("RIGHT", -60, 14)
+    text:SetJustifyH("LEFT")
     text:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
-    text:SetShadowOffset(0, 0)
     header.Text = text
+
     local divider = header:CreateTexture(nil, "ARTWORK")
     divider:SetAtlas("spellbook-divider")
-    divider:SetPoint("BOTTOMLEFT", -10, 0)
-    divider:SetSize(PAGE_WIDTH - 20, 11)
+    divider:SetHeight(11)
+    divider:SetPoint("BOTTOMLEFT", -32, 0)
+    divider:SetPoint("BOTTOMRIGHT", -60, 0)
+
+    local backplate = header:CreateTexture(nil, "BACKGROUND")
+    backplate:SetAtlas("spellbook-list-backplate")
+    backplate:SetAlpha(0.65)
+    backplate:SetSize(416, 106)
+    backplate:SetPoint("LEFT", text, "LEFT", -77, -4)
     return header
+end
+
+local function ForEachShownItem(func)
+    for side = 1, 2 do
+        for _, button in ipairs(pages[side].items) do
+            if button.item then
+                func(button)
+            end
+        end
+    end
+end
+
+local function UpdateActionBarStatuses()
+    ForEachShownItem(SpellItem.UpdateActionBarStatus)
+    ForEachShownItem(SpellItem.RestartGlow)
 end
 
 local function DrawPage(side, entries)
@@ -124,6 +150,7 @@ function Book:Refresh(keepSpread)
     state.spread = math.min(state.spread, NumSpreads())
     DrawPage(1, state.pages[state.spread * 2 - 1])
     DrawPage(2, state.pages[state.spread * 2])
+    ForEachShownItem(SpellItem.RestartGlow)
     UpdateControls()
 end
 
@@ -171,6 +198,10 @@ local function CreateBackground()
     right:SetAtlas("spellbook-background-evergreen-right")
     right:SetPoint("TOPLEFT", content, "TOP", 0, -51)
     right:SetPoint("BOTTOMRIGHT")
+
+    local ribbon = content:CreateTexture(nil, "BACKGROUND", nil, 2)
+    ribbon:SetAtlas("spellbook-background-evergreen-ribbon", TextureKitConstants.UseAtlasSize)
+    ribbon:SetPoint("TOPRIGHT", left, "TOPRIGHT", 62, 0)
 end
 
 local function CreateTabs()
@@ -413,3 +444,29 @@ ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
         RefreshIfShown()
     end
 end)
+
+ns.RegisterEvent("SPELL_UPDATE_COOLDOWN", function()
+    if frame and frame:IsShown() then
+        ForEachShownItem(SpellItem.UpdateCooldown)
+    end
+end)
+
+-- Action bar events come in bursts (e.g. one per slot when bars change): handle them once per frame.
+local actionBarUpdateQueued = false
+local function QueueActionBarUpdate()
+    if actionBarUpdateQueued or not (frame and frame:IsShown()) then
+        return
+    end
+    actionBarUpdateQueued = true
+    C_Timer.After(0, function()
+        actionBarUpdateQueued = false
+        if frame:IsShown() then
+            ForEachShownItem(SpellItem.UpdateAutoCast)
+            UpdateActionBarStatuses()
+        end
+    end)
+end
+
+ns.RegisterEvent("ACTIONBAR_SLOT_CHANGED", QueueActionBarUpdate)
+ns.RegisterEvent("PET_BAR_UPDATE", QueueActionBarUpdate)
+ns.RegisterEvent("UPDATE_SHAPESHIFT_FORM", QueueActionBarUpdate)

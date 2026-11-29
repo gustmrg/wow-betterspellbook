@@ -11,6 +11,7 @@ local ItemType = Enum.SpellBookItemType
 
 local UNLEARNED_ALPHA = 0.6
 local BACKPLATE_ALPHA, BACKPLATE_HOVER_ALPHA = 0.25, 1
+local TEXT_LEFT = 50
 
 -- Same atlases and anchors as SpellBookItemMixin.ArtSet (relative to the 40x40 icon area).
 local ART = {
@@ -22,10 +23,14 @@ local ART = {
         inactiveBorder = "spellbook-item-iconframe-inactive",
         inactiveBorderOffsets = { -10, 1, 2, -5 },
     },
-    -- Passives show only the round icon: no border or shadow (unlike Blizzard's book).
+    -- Passives keep the round border but, unlike Blizzard's book, not the square shadow behind it.
     Circle = {
         iconMask = "talents-node-circle-mask",
         iconHighlight = "spellbook-item-iconframe-passive-hover",
+        activeBorder = "talents-node-circle-gray",
+        activeBorderOffsets = { 0, 0, 0, 0 },
+        inactiveBorder = "spellbook-item-iconframe-passive-inactive",
+        inactiveBorderOffsets = { 0, 0, 0, 0 },
     },
 }
 
@@ -94,10 +99,6 @@ local function ApplyArt(button, item)
     button.IconHighlight:SetAtlas(art.iconHighlight, TextureKitConstants.IgnoreAtlasSize)
 
     button.Shadow:SetShown(not item.isPassive)
-    button.Border:SetShown(not item.isPassive)
-    if item.isPassive then
-        return
-    end
     local border = item.isUnlearned and art.inactiveBorder or art.activeBorder
     local offsets = item.isUnlearned and art.inactiveBorderOffsets or art.activeBorderOffsets
     button.Border:SetAtlas(border, TextureKitConstants.IgnoreAtlasSize)
@@ -154,14 +155,17 @@ function SpellItem.Create(parent, width, height)
     highlight:Hide()
     button.IconHighlight = highlight
 
+    -- Explicit text widths: on the first draw after a reload the button's size isn't resolved yet,
+    -- and text wrapped against an unknown width loses every line after the first.
+    local textWidth = width - TEXT_LEFT
     local text = CreateFrame("Frame", nil, button)
-    text:SetPoint("LEFT", 50, -1)
-    text:SetPoint("RIGHT", 0, -1)
+    text:SetPoint("LEFT", TEXT_LEFT, -1)
+    text:SetWidth(textWidth)
     button.TextContainer = text
 
     local name = text:CreateFontString(nil, "ARTWORK", "SystemFont_Large")
     name:SetPoint("TOPLEFT")
-    name:SetPoint("TOPRIGHT")
+    name:SetWidth(textWidth)
     name:SetJustifyH("LEFT")
     name:SetMaxLines(3)
     name:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
@@ -169,7 +173,7 @@ function SpellItem.Create(parent, width, height)
 
     local subName = text:CreateFontString(nil, "ARTWORK", "SystemFont_Med1")
     subName:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
-    subName:SetPoint("TOPRIGHT", name, "BOTTOMRIGHT", 0, -2)
+    subName:SetWidth(textWidth)
     subName:SetJustifyH("LEFT")
     subName:SetMaxLines(2)
     subName:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())

@@ -22,13 +22,10 @@ local ART = {
         inactiveBorder = "spellbook-item-iconframe-inactive",
         inactiveBorderOffsets = { -10, 1, 2, -5 },
     },
+    -- Passives show only the round icon: no border or shadow (unlike Blizzard's book).
     Circle = {
         iconMask = "talents-node-circle-mask",
         iconHighlight = "spellbook-item-iconframe-passive-hover",
-        activeBorder = "talents-node-circle-gray",
-        activeBorderOffsets = { 0, 0, 0, 0 },
-        inactiveBorder = "spellbook-item-iconframe-passive-inactive",
-        inactiveBorderOffsets = { 0, 0, 0, 0 },
     },
 }
 
@@ -96,6 +93,11 @@ local function ApplyArt(button, item)
     button.IconMask:SetAtlas(art.iconMask, TextureKitConstants.IgnoreAtlasSize)
     button.IconHighlight:SetAtlas(art.iconHighlight, TextureKitConstants.IgnoreAtlasSize)
 
+    button.Shadow:SetShown(not item.isPassive)
+    button.Border:SetShown(not item.isPassive)
+    if item.isPassive then
+        return
+    end
     local border = item.isUnlearned and art.inactiveBorder or art.activeBorder
     local offsets = item.isUnlearned and art.inactiveBorderOffsets or art.activeBorderOffsets
     button.Border:SetAtlas(border, TextureKitConstants.IgnoreAtlasSize)
@@ -107,6 +109,10 @@ end
 function SpellItem.Create(parent, width, height)
     local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
     button:SetSize(width, height)
+    -- Addon buttons follow the ActionButtonUseKeyDown CVar (on by default) unless told otherwise,
+    -- and would then ignore the mouse-up click. Cast on release, like Blizzard's book: a press
+    -- that turns into a drag must not cast.
+    button:SetAttribute("useOnKeyDown", false)
     button:RegisterForClicks("AnyUp")
     button:RegisterForDrag("LeftButton")
 
@@ -126,6 +132,7 @@ function SpellItem.Create(parent, width, height)
     shadow:SetAtlas("spellbook-item-iconframe-shadow")
     shadow:SetPoint("TOPLEFT", iconArea, "TOPLEFT", -12, 3)
     shadow:SetPoint("BOTTOMRIGHT", iconArea, "BOTTOMRIGHT", 2, -8)
+    button.Shadow = shadow
 
     local icon = button:CreateTexture(nil, "ARTWORK", nil, -1)
     icon:SetSize(36, 36)

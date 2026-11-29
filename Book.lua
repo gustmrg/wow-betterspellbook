@@ -1,5 +1,5 @@
 local _, ns = ...
-local Data, SpellItem = ns.Data, ns.SpellItem
+local Data, SpellItem, TrainerItem = ns.Data, ns.SpellItem, ns.TrainerItem
 
 -- The spellbook window. Its spell buttons are secure (click to cast), which makes the whole
 -- window protected in combat: it can only be shown/hidden through secure snippets (toggle button,
@@ -19,7 +19,7 @@ local COLUMN_STEP = (PAGE_WIDTH + COLUMN_GAP) / LAYOUT.columns
 local ITEM_WIDTH, ITEM_HEIGHT = COLUMN_STEP - COLUMN_GAP, 60
 
 local frame, content
-local pages = {} -- [1] left, [2] right: { frame, items = {}, headers = {} }
+local pages = {} -- [1] left, [2] right: { frame, items = {}, trainerItems = {}, headers = {} }
 local state = { tab = "class", spread = 1, query = "", categories = {}, pages = {}, pending = false }
 
 local function ShowCombatError()
@@ -73,7 +73,7 @@ end
 
 local function DrawPage(side, entries)
     local page = pages[side]
-    local itemCount, headerCount = 0, 0
+    local itemCount, trainerCount, headerCount = 0, 0, 0
     for _, entry in ipairs(entries or {}) do
         if entry.kind == "header" then
             headerCount = headerCount + 1
@@ -83,6 +83,14 @@ local function DrawPage(side, entries)
             header:SetPoint("TOPLEFT", 0, -entry.y)
             header.Text:SetText(entry.text)
             header:Show()
+        elseif entry.item.kind == "trainer" then
+            trainerCount = trainerCount + 1
+            page.trainerItems[trainerCount] = page.trainerItems[trainerCount]
+                or TrainerItem.Create(page.frame, ITEM_WIDTH, ITEM_HEIGHT)
+            local button = page.trainerItems[trainerCount]
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", entry.col * COLUMN_STEP, -entry.y)
+            TrainerItem.SetItem(button, entry.item)
         else
             itemCount = itemCount + 1
             page.items[itemCount] = page.items[itemCount] or SpellItem.Create(page.frame, ITEM_WIDTH, ITEM_HEIGHT)
@@ -94,6 +102,9 @@ local function DrawPage(side, entries)
     end
     for i = itemCount + 1, #page.items do
         SpellItem.Clear(page.items[i])
+    end
+    for i = trainerCount + 1, #page.trainerItems do
+        TrainerItem.Clear(page.trainerItems[i])
     end
     for i = headerCount + 1, #page.headers do
         page.headers[i]:Hide()
@@ -107,6 +118,7 @@ local function UpdateControls()
     frame.NextPage:SetEnabled(state.spread < spreads)
     frame.EmptyText:SetShown(#state.pages == 0)
 
+    local emptyText = "No spells found."
     local selectedIndex = 0
     for index, tab in ipairs(frame.Tabs) do
         local category = state.categories[index]
@@ -116,10 +128,12 @@ local function UpdateControls()
             PanelTemplates_TabResize(tab, 15)
             if state.query == "" and category.key == state.tab then
                 selectedIndex = index
+                emptyText = category.emptyText or emptyText
             end
         end
     end
     PanelTemplates_SetTab(frame, selectedIndex)
+    frame.EmptyText:SetText(emptyText)
 end
 
 -- Redraws the book. In combat the secure buttons can't change, so it waits for combat to end.
@@ -206,7 +220,7 @@ end
 
 local function CreateTabs()
     frame.Tabs = {}
-    for index = 1, 3 do
+    for index = 1, 4 do
         local tab = CreateFrame("Button", nil, content, "PanelTopTabButtonTemplate")
         tab:SetID(index)
         if index == 1 then
@@ -309,14 +323,13 @@ local function CreatePages()
         else
             pageFrame:SetPoint("TOPRIGHT", PAGE_RIGHT_X, PAGE_TOP)
         end
-        pages[side] = { frame = pageFrame, items = {}, headers = {} }
+        pages[side] = { frame = pageFrame, items = {}, trainerItems = {}, headers = {} }
     end
 
     local empty = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     empty:SetPoint("CENTER", pages[1].frame, "CENTER")
     empty:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
     empty:SetShadowOffset(0, 0)
-    empty:SetText("No spells found.")
     frame.EmptyText = empty
 end
 
@@ -448,6 +461,11 @@ end
 ns.RegisterEvent("SPELLS_CHANGED", RefreshIfShown)
 ns.RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE", RefreshIfShown)
 ns.RegisterEvent("UNIT_PET", RefreshIfShown)
+if WT_API then
+    for _, event in ipairs({ "READY", "SPELLS_CHANGED", "LEVEL_CHANGED", "IGNORED_CHANGED" }) do
+        WT_API.RegisterCallback(ns, WT_API.Event[event], RefreshIfShown)
+    end
+end
 ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
     if state.pending then
         RefreshIfShown()

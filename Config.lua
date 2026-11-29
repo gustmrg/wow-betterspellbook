@@ -49,6 +49,13 @@ ns.RegisterEvent("ADDON_LOADED", function(_, loadedName)
         function()
             ns.Book:Refresh(true)
         end)
+    if WT_API then
+        AddCheckbox(category, "showTrainer", "Show What's Training tab",
+            "Adds a tab with the spells What's Training lists as left to learn at your trainer.",
+            function()
+                ns.Book:Refresh(true)
+            end)
+    end
 
     Settings.RegisterAddOnCategory(category)
     Config.category = category

@@ -4,10 +4,12 @@
 ## Version: 0.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## SavedVariables: BetterSpellbookDB
+## OptionalDeps: WhatsTraining
 
 Core.lua
 Data.lua
 SpellItem.lua
+TrainerItem.lua
 Book.lua
 Keybinding.lua
 Config.lua

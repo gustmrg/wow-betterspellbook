@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- Reads the spellbook and shapes it like retail: a Class tab with one header per skill line,
--- a General tab and a Pet tab. No frames here.
+-- a General tab, a Pet tab and, with What's Training, a tab of what is left to train. No frames here.
 local Data = {}
 ns.Data = Data
 
@@ -55,7 +55,77 @@ local function CreateFilter(searching)
     end
 end
 
--- Returns { { key, name, groups = { { name, offset, count, bank, isOffSpec } } } }.
+-- What's Training statuses, in the order its own list uses. Known spells are left out: the other
+-- tabs already show them.
+local TRAINER_GROUPS = {
+    { "AVAILABLE", "Available Now" },
+    { "MISSINGREQS", "Available but Missing Requirements" },
+    { "WEAPON_AVAILABLE", "Weapon Skills Available Now" },
+    { "NEXTLEVEL", "Coming Soon" },
+    { "WEAPON_NEXTLEVEL", "Weapon Skills Coming Soon" },
+    { "NOTLEVEL", "Not Yet Available" },
+    { "WEAPON_NOTLEVEL", "Weapon Skills Not Yet Available" },
+    { "PET", "Pet Abilities" },
+    { "MISSINGTALENT", "Missing Required Talents" },
+    { "IGNORED", "Ignored" },
+    { "WEAPON_IGNORED", "Ignored Weapon Skills" },
+    { "IGNORED_PET", "Ignored (Pet)" },
+}
+
+local function IsTrainable(status)
+    return status == WT_API.Status.AVAILABLE or status == WT_API.Status.WEAPON_AVAILABLE
+end
+
+local function ReadTrainerItem(spell)
+    local spellID = not spell.isItem and type(spell.id) == "number" and spell.id or nil
+    return {
+        kind = "trainer",
+        id = spell.id,
+        spellID = spellID,
+        itemID = spell.itemId,
+        link = spell.link,
+        name = spell.name or "",
+        rank = spell.subText or "",
+        icon = spell.icon,
+        level = spell.level,
+        cost = spell.cost,
+        quest = spell.quest,
+        status = spell.status,
+        requiredIds = spell.requiredIds,
+        isPassive = spellID ~= nil and C_Spell.IsSpellPassive ~= nil and C_Spell.IsSpellPassive(spellID) or false,
+        isUnlearned = not IsTrainable(spell.status),
+    }
+end
+
+-- Shown only while What's Training is loaded and has finished its login build.
+function Data.IsTrainerAvailable()
+    return ns.db.showTrainer and WT_API ~= nil and WT_API.IsReady()
+end
+
+local function ReadTrainerGroups()
+    local byStatus = {}
+    for _, spell in ipairs(WT_API.GetSpells()) do
+        byStatus[spell.status] = byStatus[spell.status] or {}
+        table.insert(byStatus[spell.status], ReadTrainerItem(spell))
+    end
+    local groups = {}
+    for _, def in ipairs(TRAINER_GROUPS) do
+        local status = WT_API.Status[def[1]]
+        local items = status and byStatus[status]
+        if items then
+            table.sort(items, function(a, b)
+                if a.level ~= b.level then
+                    return a.level < b.level
+                end
+                return a.name < b.name
+            end)
+            table.insert(groups, { name = def[2], items = items })
+        end
+    end
+    return groups
+end
+
+-- Returns { { key, name, emptyText?, groups = { { name, offset, count, bank, isOffSpec } | { name, items } } } }.
 function Data.GetCategories()
     local class = { key = "class", name = UnitClass("player"), groups = {} }
     local general = { key = "general", name = GENERAL_SPELLS, groups = {} }
@@ -88,6 +158,14 @@ function Data.GetCategories()
             groups = { { offset = 0, count = numPetSpells, bank = Bank.Pet } },
         })
     end
+    if Data.IsTrainerAvailable() then
+        table.insert(categories, {
+            key = "trainer",
+            name = "What's Training",
+            emptyText = "Nothing left to train.",
+            groups = ReadTrainerGroups(),
+        })
+    end
     return categories
 end
 
@@ -103,11 +181,19 @@ function Data.GetVisibleGroups(categories, selectedKey, query)
         if searching or category.key == selectedKey then
             for _, group in ipairs(category.groups) do
                 local items = {}
-                for slot = group.offset + 1, group.offset + group.count do
-                    if keep(slot, group.bank) then
-                        local item = ReadItem(slot, group.bank, group)
-                        if item and (not searching or item.name:lower():find(needle, 1, true)) then
-                            table.insert(items, item)
+                local function Add(item)
+                    if item and (not searching or item.name:lower():find(needle, 1, true)) then
+                        table.insert(items, item)
+                    end
+                end
+                if group.items then
+                    for _, item in ipairs(group.items) do
+                        Add(item)
+                    end
+                else
+                    for slot = group.offset + 1, group.offset + group.count do
+                        if keep(slot, group.bank) then
+                            Add(ReadItem(slot, group.bank, group))
                         end
                     end
                 end

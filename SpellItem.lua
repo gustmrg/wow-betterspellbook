@@ -70,14 +70,12 @@ local function OnEnter(self)
         GameTooltip_AddColoredLine(GameTooltip, statusText, LIGHTBLUE_FONT_COLOR)
     end
     GameTooltip:Show()
-    self.IconHighlight:Show()
-    self.Backplate:SetAlpha(BACKPLATE_HOVER_ALPHA)
+    SpellItem.SetHovered(self, true)
 end
 
 local function OnLeave(self)
     GameTooltip:Hide()
-    self.IconHighlight:Hide()
-    self.Backplate:SetAlpha(BACKPLATE_ALPHA)
+    SpellItem.SetHovered(self, false)
 end
 
 -- Action bars reject drops in combat, so don't put a spell on the cursor that can't be placed.
@@ -123,7 +121,7 @@ local function SetActions(button, item)
     button:SetAttribute("shift-type1", "none")
 end
 
-local function ApplyArt(button, item)
+function SpellItem.ApplyArt(button, item)
     local art = item.isPassive and ART.Circle or ART.Square
     button.IconMask:SetAtlas(art.iconMask, TextureKitConstants.IgnoreAtlasSize)
     button.IconHighlight:SetAtlas(art.iconHighlight, TextureKitConstants.IgnoreAtlasSize)
@@ -137,16 +135,35 @@ local function ApplyArt(button, item)
     button.Border:SetPoint("BOTTOMRIGHT", button.IconArea, "BOTTOMRIGHT", offsets[3], offsets[4])
 end
 
-function SpellItem.Create(parent, width, height)
-    local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
-    button:SetSize(width, height)
-    -- Addon buttons follow the ActionButtonUseKeyDown CVar (on by default) unless told otherwise,
-    -- and would then ignore the mouse-up click. Cast on release, like Blizzard's book: a press
-    -- that turns into a drag must not cast.
-    button:SetAttribute("useOnKeyDown", false)
-    button:RegisterForClicks("AnyUp")
-    button:RegisterForDrag("LeftButton")
+-- Art, icon and text for an item ({ name, subName, icon, isPassive, isUnlearned }).
+function SpellItem.ApplyContent(button, item)
+    SpellItem.ApplyArt(button, item)
 
+    local alpha = item.isUnlearned and UNLEARNED_ALPHA or 1
+    button.Icon:SetTexture(item.icon)
+    button.Icon:SetDesaturated(item.isUnlearned)
+    button.Icon:SetAlpha(alpha)
+    button.Name:SetText(item.name)
+    button.Name:SetAlpha(alpha)
+    button.SubName:SetText(item.subName)
+    button.SubName:SetAlpha(alpha)
+
+    -- Center the name/subtext block vertically next to the icon.
+    local height = button.Name:GetStringHeight()
+    if item.subName ~= "" then
+        height = height + 2 + button.SubName:GetStringHeight()
+    end
+    button.TextContainer:SetHeight(math.max(1, height))
+end
+
+-- Hover look shared with TrainerItem.
+function SpellItem.SetHovered(button, hovered)
+    button.IconHighlight:SetShown(hovered)
+    button.Backplate:SetAlpha(hovered and BACKPLATE_HOVER_ALPHA or BACKPLATE_ALPHA)
+end
+
+-- Builds the art shared with TrainerItem: backplate, icon, border, hover highlight, name, subtext.
+function SpellItem.CreateArt(button, width)
     local backplate = button:CreateTexture(nil, "BACKGROUND")
     backplate:SetAtlas("spellbook-item-backplate", TextureKitConstants.UseAtlasSize)
     backplate:SetPoint("CENTER", 5, -5)
@@ -185,6 +202,43 @@ function SpellItem.Create(parent, width, height)
     highlight:Hide()
     button.IconHighlight = highlight
 
+    -- Explicit text widths: on the first draw after a reload the button's size isn't resolved yet,
+    -- and text wrapped against an unknown width loses every line after the first.
+    local textWidth = width - TEXT_LEFT
+    local text = CreateFrame("Frame", nil, button)
+    text:SetPoint("LEFT", TEXT_LEFT, -1)
+    text:SetWidth(textWidth)
+    button.TextContainer = text
+
+    local name = text:CreateFontString(nil, "ARTWORK", "SystemFont_Large")
+    name:SetPoint("TOPLEFT")
+    name:SetWidth(textWidth)
+    name:SetJustifyH("LEFT")
+    name:SetMaxLines(3)
+    name:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
+    button.Name = name
+
+    local subName = text:CreateFontString(nil, "ARTWORK", "SystemFont_Med1")
+    subName:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+    subName:SetWidth(textWidth)
+    subName:SetJustifyH("LEFT")
+    subName:SetMaxLines(2)
+    subName:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
+    button.SubName = subName
+end
+
+function SpellItem.Create(parent, width, height)
+    local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+    button:SetSize(width, height)
+    -- Addon buttons follow the ActionButtonUseKeyDown CVar (on by default) unless told otherwise,
+    -- and would then ignore the mouse-up click. Cast on release, like Blizzard's book: a press
+    -- that turns into a drag must not cast.
+    button:SetAttribute("useOnKeyDown", false)
+    button:RegisterForClicks("AnyUp")
+    button:RegisterForDrag("LeftButton")
+    SpellItem.CreateArt(button, width)
+    local iconArea, icon = button.IconArea, button.Icon
+
     local glow = button:CreateTexture(nil, "OVERLAY", nil, 4)
     glow:SetAtlas("spellbook-item-unassigned-glow")
     glow:SetBlendMode("ADD")
@@ -218,30 +272,6 @@ function SpellItem.Create(parent, width, height)
     autoCast:Hide()
     button.AutoCast = autoCast
 
-    -- Explicit text widths: on the first draw after a reload the button's size isn't resolved yet,
-    -- and text wrapped against an unknown width loses every line after the first.
-    local textWidth = width - TEXT_LEFT
-    local text = CreateFrame("Frame", nil, button)
-    text:SetPoint("LEFT", TEXT_LEFT, -1)
-    text:SetWidth(textWidth)
-    button.TextContainer = text
-
-    local name = text:CreateFontString(nil, "ARTWORK", "SystemFont_Large")
-    name:SetPoint("TOPLEFT")
-    name:SetWidth(textWidth)
-    name:SetJustifyH("LEFT")
-    name:SetMaxLines(3)
-    name:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
-    button.Name = name
-
-    local subName = text:CreateFontString(nil, "ARTWORK", "SystemFont_Med1")
-    subName:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
-    subName:SetWidth(textWidth)
-    subName:SetJustifyH("LEFT")
-    subName:SetMaxLines(2)
-    subName:SetTextColor(SPELLBOOK_FONT_COLOR:GetRGB())
-    button.SubName = subName
-
     button:SetScript("OnEnter", OnEnter)
     button:SetScript("OnLeave", OnLeave)
     button:SetScript("OnDragStart", OnDragStart)
@@ -254,23 +284,7 @@ end
 function SpellItem.SetItem(button, item)
     button.item = item
     SetActions(button, item)
-    ApplyArt(button, item)
-
-    local alpha = item.isUnlearned and UNLEARNED_ALPHA or 1
-    button.Icon:SetTexture(item.icon)
-    button.Icon:SetDesaturated(item.isUnlearned)
-    button.Icon:SetAlpha(alpha)
-    button.Name:SetText(item.name)
-    button.Name:SetAlpha(alpha)
-    button.SubName:SetText(item.subName)
-    button.SubName:SetAlpha(alpha)
-
-    -- Center the name/subtext block vertically next to the icon.
-    local height = button.Name:GetStringHeight()
-    if item.subName ~= "" then
-        height = height + 2 + button.SubName:GetStringHeight()
-    end
-    button.TextContainer:SetHeight(math.max(1, height))
+    SpellItem.ApplyContent(button, item)
 
     local autoCastAllowed = item.bank == Enum.SpellBookSpellBank.Pet and not item.isUnlearned
         and C_SpellBook.GetSpellBookItemAutoCast(item.slot, item.bank)

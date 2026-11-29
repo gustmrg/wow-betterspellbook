@@ -6,6 +6,7 @@ local DEFAULTS = {
     replaceKey = true,
     scale = 1,
     highlightUnbound = true,
+    showTrainer = true,
 }
 ns.DEFAULTS = DEFAULTS
 

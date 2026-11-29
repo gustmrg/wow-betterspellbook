@@ -20,6 +20,21 @@ tab, three columns per page and two pages side by side, using Blizzard's own ret
 - **Cooldowns** on spell icons and **autocast** overlay on pet spells.
 - **Drag to action bars** (out of combat) and **Shift+click** to link a spell in chat.
 - Passive spells use round icons; spells not learned yet or from an inactive spec are greyed out.
+- **What's Training tab** when that addon is installed: see below.
+
+## What's Training tab
+
+When What's Training is installed, a **What's Training** tab lists what is left to learn, read through its
+public `WT_API`. BetterSpellbook doesn't copy any of its data, and works the same without it (the
+tab simply doesn't appear).
+
+- Groups follow What's Training's order: Available Now, Missing Requirements, Coming Soon, Not Yet
+  Available, weapon skills, pet abilities, Missing Talents and Ignored. Already known spells are
+  left out, since the other tabs show them.
+- Each entry shows its rank, the required level when it's above yours, and its cost (or *Quest*).
+  The tooltip adds missing prerequisites. Shift+click links the spell in chat.
+- Search includes this tab.
+- Ignoring spells is done in What's Training's own window; the tab follows its choices.
 
 ## Opening the book
 
@@ -39,6 +54,7 @@ tab, three columns per page and two pages side by side, using Blizzard's own ret
 | Open with the spellbook key | On |
 | Scale | 1.00 |
 | Highlight spells missing from action bars | On |
+| Show What's Training tab (only with What's Training) | On |
 
 The window can be dragged; its position is saved.
 
@@ -63,8 +79,9 @@ does not let addons change secure buttons in combat, so while in combat:
 | File | Purpose |
 |---|---|
 | `Core.lua` | Event dispatch, saved variables, `/bsb` |
-| `Data.lua` | Reads `C_SpellBook` into tabs and groups, filters and paginates (no frames) |
+| `Data.lua` | Reads `C_SpellBook` and `WT_API` into tabs and groups, filters and paginates (no frames) |
 | `SpellItem.lua` | One spell entry: secure button, art, cooldown, glow, autocast |
+| `TrainerItem.lua` | One What's Training tab entry: plain button with the same art |
 | `Book.lua` | The window: background, tabs, search, pages, secure open/close |
 | `Keybinding.lua` | Redirects the spellbook key to the book |
 | `Config.lua` | Options panel |

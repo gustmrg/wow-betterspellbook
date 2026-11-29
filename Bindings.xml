@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="BETTERSPELLBOOK_TOGGLE" category="ADDONS">
+        BetterSpellbook_Toggle()
+    </Binding>
+</Bindings>

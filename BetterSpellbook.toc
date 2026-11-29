@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: BetterSpellbook
+## Notes: Retail-style spellbook for WoW Forever.
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## SavedVariables: BetterSpellbookDB
+
+Core.lua
+Data.lua
+SpellItem.lua
+Book.lua
+Keybinding.lua

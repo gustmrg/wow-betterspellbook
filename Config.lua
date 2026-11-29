@@ -29,7 +29,14 @@ ns.RegisterEvent("ADDON_LOADED", function(_, loadedName)
     if loadedName ~= addonName then
         return
     end
-    local category = Settings.RegisterVerticalLayoutCategory("BetterSpellbook")
+    local category, layout = Settings.RegisterVerticalLayoutCategory("BetterSpellbook")
+
+    -- The book opens above this panel (same strata, raised on show). The panel isn't closed from
+    -- here: driving Blizzard's settings panel from addon code risks tainting it.
+    local addSearchTags = true
+    layout:AddInitializer(CreateSettingsButtonInitializer("Spellbook", "Open", function()
+        ns.Book:Open()
+    end, "Opens BetterSpellbook.", addSearchTags))
 
     AddCheckbox(category, "replaceKey", "Open with the spellbook key",
         "The key bound to Blizzard's spellbook opens BetterSpellbook instead.",

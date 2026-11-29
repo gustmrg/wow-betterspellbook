@@ -418,8 +418,9 @@ function Book:Create()
     self:ApplySettings()
 end
 
--- For /bsb. Keybindings go through the secure toggle button instead, which also works in combat.
-function Book:Toggle()
+-- For /bsb and the options panel. Keybindings go through the secure toggle button instead, which
+-- also works in combat.
+local function SetShownOutOfCombat(shown)
     if not frame then
         return
     end
@@ -427,7 +428,15 @@ function Book:Toggle()
         ShowCombatError()
         return
     end
-    frame:SetShown(not frame:IsShown())
+    frame:SetShown(shown)
+end
+
+function Book:Toggle()
+    SetShownOutOfCombat(frame and not frame:IsShown())
+end
+
+function Book:Open()
+    SetShownOutOfCombat(true)
 end
 
 local function RefreshIfShown()

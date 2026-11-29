@@ -27,7 +27,7 @@ tab, three columns per page and two pages side by side, using Blizzard's own ret
   override binding: your saved key bindings are not changed, and the key goes back to Blizzard's
   book if the option is turned off or the addon is disabled.
 - *Key Bindings → AddOns → Toggle BetterSpellbook* lets you bind a different key.
-- `/bsb` toggles the book (out of combat only).
+- `/bsb` toggles the book, and the *Open* button in the options panel opens it (out of combat only).
 
 ## Options
 
@@ -35,6 +35,7 @@ tab, three columns per page and two pages side by side, using Blizzard's own ret
 
 | Option | Default |
 |---|---|
+| Spellbook: *Open* button | — |
 | Open with the spellbook key | On |
 | Scale | 1.00 |
 | Highlight spells missing from action bars | On |

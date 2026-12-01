@@ -1,7 +1,5 @@
 local _, ns = ...
 
--- One spell entry in the book. It is a SecureActionButton so clicking it casts the spell; its
--- attributes can only be changed out of combat, so Book never redraws while in combat.
 -- Art mirrors Blizzard's SpellBookItemTemplate and uses the same atlases, so each client
 -- (retail or Forever) draws its own version of the frame.
 local SpellItem = {}
@@ -96,6 +94,9 @@ local function PostClick(self, mouseButton)
 end
 
 local function SetActions(button, item)
+    if button.readOnly then
+        return
+    end
     for _, key in ipairs(ACTION_ATTRIBUTES) do
         button:SetAttribute(key, nil)
     end
@@ -227,15 +228,22 @@ function SpellItem.CreateArt(button, width)
     button.SubName = subName
 end
 
-function SpellItem.Create(parent, width, height)
-    local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+function SpellItem.Create(parent, width, height, readOnly)
+    local template
+    if not readOnly then
+        template = "SecureActionButtonTemplate"
+    end
+    local button = CreateFrame("Button", nil, parent, template)
     button:SetSize(width, height)
-    -- Addon buttons follow the ActionButtonUseKeyDown CVar (on by default) unless told otherwise,
-    -- and would then ignore the mouse-up click. Cast on release, like Blizzard's book: a press
-    -- that turns into a drag must not cast.
-    button:SetAttribute("useOnKeyDown", false)
-    button:RegisterForClicks("AnyUp")
-    button:RegisterForDrag("LeftButton")
+    button.readOnly = readOnly
+    if not readOnly then
+        -- Cast on release so a press that turns into a drag does not cast.
+        button:SetAttribute("useOnKeyDown", false)
+        button:RegisterForClicks("AnyUp")
+        button:RegisterForDrag("LeftButton")
+        button:SetScript("OnDragStart", OnDragStart)
+        button:SetScript("PostClick", PostClick)
+    end
     SpellItem.CreateArt(button, width)
     local iconArea, icon = button.IconArea, button.Icon
 
@@ -266,7 +274,7 @@ function SpellItem.Create(parent, width, height)
     cooldown:SetAllPoints(icon)
     button.Cooldown = cooldown
 
-    -- Shown only for pet spells that allow autocast; set up out of combat in SetItem.
+    -- Shown only for pet spells that allow autocast.
     local autoCast = CreateFrame("Frame", nil, button, "AutoCastOverlayTemplate")
     autoCast:SetAllPoints(icon)
     autoCast:Hide()
@@ -274,13 +282,10 @@ function SpellItem.Create(parent, width, height)
 
     button:SetScript("OnEnter", OnEnter)
     button:SetScript("OnLeave", OnLeave)
-    button:SetScript("OnDragStart", OnDragStart)
-    button:SetScript("PostClick", PostClick)
     button:Hide()
     return button
 end
 
--- Out of combat only (secure attributes).
 function SpellItem.SetItem(button, item)
     button.item = item
     SetActions(button, item)
@@ -296,7 +301,6 @@ function SpellItem.SetItem(button, item)
     button:Show()
 end
 
--- Out of combat only.
 function SpellItem.Clear(button)
     button.item = nil
     SetActions(button, nil)

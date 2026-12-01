@@ -40,7 +40,7 @@
 - **Open / Close**: Press your spellbook key (default `P`), type `/bsb`, or use *Key Bindings → AddOns → Toggle BetterSpellbook*.
 - **Move**: Drag the window to reposition it (saved per account).
 - **Default spellbook**: BetterSpellbook never modifies Blizzard's UI frames; the micro menu button still opens the default spellbook.
-- **In combat**: Opening/closing with the spellbook key, close button, or `Esc`, and casting work normally. Paging, switching tabs, searching, `/bsb` to open, and changing options are locked until combat ends.
+- **In combat**: Open the book with the spellbook key to browse pages, switch tabs, search, and inspect tooltips. Spell clicks and dragging are disabled until combat ends. Close with the same key, the close button, or `Esc`. The `/bsb` command and window positioning are available outside combat.
 
 ---
 

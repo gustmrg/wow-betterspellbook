@@ -1,9 +1,6 @@
 local _, ns = ...
 local Data, SpellItem, TrainerItem = ns.Data, ns.SpellItem, ns.TrainerItem
 
--- The spellbook window. Its spell buttons are secure (click to cast), which makes the whole
--- window protected in combat: it can only be shown/hidden through secure snippets (toggle button,
--- close button, Esc), and pages/tabs/search are frozen until combat ends.
 local Book = {}
 ns.Book = Book
 
@@ -19,8 +16,8 @@ local COLUMN_STEP = (PAGE_WIDTH + COLUMN_GAP) / LAYOUT.columns
 local ITEM_WIDTH, ITEM_HEIGHT = COLUMN_STEP - COLUMN_GAP, 60
 
 local frame, content
-local pages = {} -- [1] left, [2] right: { frame, items = {}, trainerItems = {}, headers = {} }
-local state = { tab = "class", spread = 1, query = "", categories = {}, pages = {}, pending = false }
+local pages = {}
+local state = { tab = "class", spread = 1, query = "", categories = {}, pages = {} }
 
 local function ShowCombatError()
     UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
@@ -58,7 +55,7 @@ end
 
 local function ForEachShownItem(func)
     for side = 1, 2 do
-        for _, button in ipairs(pages[side].items) do
+        for _, button in ipairs(pages[side].visibleItems or {}) do
             if button.item then
                 func(button)
             end
@@ -73,6 +70,16 @@ end
 
 local function DrawPage(side, entries)
     local page = pages[side]
+    local readOnly = InCombatLockdown()
+    local items = readOnly and page.combatItems or page.actionItems
+    page.visibleItems = items
+    if not readOnly then
+        for _, button in ipairs(page.combatItems) do
+            if button.item then
+                SpellItem.Clear(button)
+            end
+        end
+    end
     local itemCount, trainerCount, headerCount = 0, 0, 0
     for _, entry in ipairs(entries or {}) do
         if entry.kind == "header" then
@@ -93,15 +100,16 @@ local function DrawPage(side, entries)
             TrainerItem.SetItem(button, entry.item)
         else
             itemCount = itemCount + 1
-            page.items[itemCount] = page.items[itemCount] or SpellItem.Create(page.frame, ITEM_WIDTH, ITEM_HEIGHT)
-            local button = page.items[itemCount]
+            items[itemCount] = items[itemCount] or SpellItem.Create(
+                readOnly and page.frame or page.actionLayer, ITEM_WIDTH, ITEM_HEIGHT, readOnly)
+            local button = items[itemCount]
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", entry.col * COLUMN_STEP, -entry.y)
             SpellItem.SetItem(button, entry.item)
         end
     end
-    for i = itemCount + 1, #page.items do
-        SpellItem.Clear(page.items[i])
+    for i = itemCount + 1, #items do
+        SpellItem.Clear(items[i])
     end
     for i = trainerCount + 1, #page.trainerItems do
         TrainerItem.Clear(page.trainerItems[i])
@@ -136,17 +144,10 @@ local function UpdateControls()
     frame.EmptyText:SetText(emptyText)
 end
 
--- Redraws the book. In combat the secure buttons can't change, so it waits for combat to end.
 function Book:Refresh(keepSpread)
     if not frame then
         return
     end
-    if InCombatLockdown() then
-        state.pending = true
-        return
-    end
-    state.pending = false
-
     state.categories = Data.GetCategories()
     local tabExists = false
     for _, category in ipairs(state.categories) do
@@ -169,10 +170,6 @@ function Book:Refresh(keepSpread)
 end
 
 local function ChangeSpread(delta)
-    if InCombatLockdown() then
-        ShowCombatError()
-        return
-    end
     local spread = math.max(1, math.min(NumSpreads(), state.spread + delta))
     if spread ~= state.spread then
         state.spread = spread
@@ -182,10 +179,6 @@ local function ChangeSpread(delta)
 end
 
 local function SelectTab(index)
-    if InCombatLockdown() then
-        ShowCombatError()
-        return
-    end
     local category = state.categories[index]
     if not category then
         return
@@ -237,7 +230,6 @@ local function CreateTabs()
 end
 
 -- Hide Passives and Show All Spell Ranks write the same CVars as Blizzard's spellbook menu.
--- A change made in combat is applied when combat ends (Refresh defers itself).
 local function AddCVarCheckbox(root, text, cvar)
     local function IsSelected()
         return GetCVarBool(cvar)
@@ -323,7 +315,14 @@ local function CreatePages()
         else
             pageFrame:SetPoint("TOPRIGHT", PAGE_RIGHT_X, PAGE_TOP)
         end
-        pages[side] = { frame = pageFrame, items = {}, trainerItems = {}, headers = {} }
+        -- Hide every secure spell button together when combat starts, even if the book is closed.
+        local actionLayer = CreateFrame("Frame", nil, pageFrame, "SecureHandlerStateTemplate")
+        actionLayer:SetAllPoints(pageFrame)
+        RegisterStateDriver(actionLayer, "visibility", "[combat] hide; show")
+        pages[side] = {
+            frame = pageFrame, actionLayer = actionLayer, actionItems = {}, combatItems = {},
+            trainerItems = {}, headers = {},
+        }
     end
 
     local empty = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -466,11 +465,8 @@ if WT_API then
         WT_API.RegisterCallback(ns, WT_API.Event[event], RefreshIfShown)
     end
 end
-ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
-    if state.pending then
-        RefreshIfShown()
-    end
-end)
+ns.RegisterEvent("PLAYER_REGEN_DISABLED", RefreshIfShown)
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", RefreshIfShown)
 
 ns.RegisterEvent("SPELL_UPDATE_COOLDOWN", function()
     if frame and frame:IsShown() then

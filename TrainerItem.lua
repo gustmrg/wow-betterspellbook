@@ -57,7 +57,7 @@ local function OnLeave(self)
 end
 
 local function OnClick(self)
-    if IsModifiedClick("CHATLINK") and self.item.link then
+    if not InCombatLockdown() and IsModifiedClick("CHATLINK") and self.item.link then
         ChatFrameUtil.InsertLink(self.item.link)
     end
 end

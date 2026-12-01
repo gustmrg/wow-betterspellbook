@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: BetterSpellbook
 ## Notes: Retail-style spellbook for WoW Forever.
-## Version: 0.1.0
+## Version: 0.1.1
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## SavedVariables: BetterSpellbookDB
 ## OptionalDeps: WhatsTraining
